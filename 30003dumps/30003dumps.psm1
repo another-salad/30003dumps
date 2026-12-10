@@ -1,0 +1,153 @@
+enum SBSMessageType{
+    SEL
+    ID
+    AIR
+    STA
+    CLK
+    MSG
+}
+
+enum TransmissionType {
+    OMITTED
+    ES_IDENT_AND_CATEGORY = 1
+    ES_SURFACE_POS        = 2
+    ES_AIRBORNE_POS       = 3
+    ES_AIRBORNE_VEL       = 4
+    SURVEILLANCE_ALT      = 5
+    SURVEILLANCE_ID       = 6
+    AIR_TO_AIR            = 7
+    ALL_CALL_REPLY        = 8
+}
+
+
+function ConvertTo-Int {
+    [CmdletBinding()]
+    param($Value)
+    $number = 0
+    if ([int]::TryParse($Value, [ref] $number)) {
+        $number
+    }
+}
+
+function ConvertTo-Double {
+    [CmdletBinding()]
+    param($Value)
+    $number = 0.0
+    if ([double]::TryParse($Value, [ref] $number)) {
+        $number
+    }
+}
+
+
+function ConvertFrom-SbsMessage {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)]
+        [string]$Line
+    )
+    process {
+        $fields = $Line.Split([char]',')
+        $MessageType = [SBSMessageType]::MSG 
+        if ([SBSMessageType]::TryParse($fields[0], [ref]$MessageType)) {
+            $TransmissionType = [TransmissionType]::OMITTED
+            [TransmissionType]::TryParse($fields[1], [ref]$TransmissionType) | out-null
+            [pscustomobject]@{
+                MessageType      = $MessageType
+                TransmissionType = $TransmissionType
+                SessionId        = ConvertTo-Int $fields[2]
+                AircraftId       = ConvertTo-Int $fields[3]
+                HexIdent         = $fields[4]
+                FlightId         = ConvertTo-Int $fields[5]
+                # marry into datatime objects
+                GeneratedDate    = [DateOnly]$fields[6]
+                GeneratedTime    = [TimeOnly]$fields[7]
+                LoggedDate       = [DateOnly]$fields[8]
+                LoggedTime       = [TimeOnly]$fields[9]
+                # For STA, the callsign field is used for status, values can be:
+                # PL (Position Lost), SL (Signal Lost), RM (Remove), AD (Delete) and OK (used to reset time-outs if aircraft returns into cover).
+                CallSign         = $fields[10]
+                Altitude         = ConvertTo-Int $fields[11]
+                GroundSpeed      = ConvertTo-Double $fields[12]
+                Track            = ConvertTo-Double $fields[13]
+                Latitude         = ConvertTo-Double $fields[14]
+                Longitude        = ConvertTo-Double $fields[15]
+                VerticalRate     = ConvertTo-Int $fields[16]
+                Squawk           = $fields[17]
+                Alert            = ConvertTo-Int $fields[18]
+                Emergency        = ConvertTo-Int $fields[19]
+                Spi              = ConvertTo-Int $fields[20]
+                OnGround         = ConvertTo-Int $fields[21]
+            }
+        }
+    }
+}
+
+# old ideas
+# function New-SbsSession {
+#     [CmdletBinding()]
+#     param(
+#         [Parameter(Mandatory)]
+#         [string] $Endpoint,
+#         [int] $Port = 30003
+#     )
+#     $script:Client = [System.Net.Sockets.TcpClient]::new()
+#     $script:Client.Connect($Endpoint, $Port)
+#     $script:StreamReader = [System.IO.StreamReader]::new($client.GetStream(), [System.Text.Encoding]::ASCII)
+# }
+
+# function Close-SbsSession {
+#     $script:StreamReader.Dispose()
+#     $script:Client.Dispose()
+# }
+
+# function Receive-SbsMessage {
+#     $script:StreamReader.ReadLine() | ConvertFrom-SbsMessage
+# }
+
+function Start-SbsStream {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Endpoint,
+        [int]$Port = 30003
+    )
+
+    Start-ThreadJob -ArgumentList $Endpoint, $Port -ScriptBlock {
+        param($Endpoint, $Port)
+        $client = [System.Net.Sockets.TcpClient]::new()
+        $reader = $null
+        try {
+            $client.Connect($Endpoint, $Port)
+            $reader = [System.IO.StreamReader]::new($client.GetStream(), [System.Text.Encoding]::ASCII)
+            while ($null -ne ($line = $reader.ReadLine())) {
+                $line
+            }
+        }
+        finally {
+            if ($reader) { $reader.Dispose() }
+            $client.Dispose()
+        }
+    }
+}
+
+function Receive-SbsStream {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)]
+        [System.Management.Automation.Job]$Job
+    )
+
+    process {
+        Receive-Job -Job $Job | ConvertFrom-SbsMessage
+    }
+}
+
+function Stop-SbsStream {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [System.Management.Automation.Job]$Job
+    )
+    Stop-Job -Job $Job
+    Remove-Job -Job $Job
+}
