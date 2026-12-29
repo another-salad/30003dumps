@@ -1,8 +1,4 @@
-# Yep, this does create a directory under your home folder on import, soz.
-$script:OutputDirectory = join-path $env:HOME "30003dumpsoutput"
-if (!(test-path $Script:OutputDirectory)) {
-    new-item -ItemType Directory -Path $Script:OutputDirectory
-}
+$script:DefaultOutputDirectory = join-path $env:HOME "30003dumpsoutput"
 
 enum SBSMessageType{
     SEL
@@ -151,9 +147,13 @@ function start-sbsStreamCollection {
     param(
         [Parameter(Mandatory)]
         [string]$Endpoint,
-        [int]$Port = 30003
+        [int]$Port = 30003,
+        [string]$OutDir = $Script:DefaultOutputDirectory
     )
-    Start-ThreadJob -ArgumentList $Endpoint, $Port, ${function:Read-SbsStream}, ${function:ConvertFrom-SbsMessage}, $script:OutputDirectory -ScriptBlock {
+    if (!(test-path $OutDir)) {
+        new-item -ItemType Directory -Path $OutDir
+    }
+    Start-ThreadJob -ArgumentList $Endpoint, $Port, ${function:Read-SbsStream}, ${function:ConvertFrom-SbsMessage}, $OutDir -ScriptBlock {
         param($Endpoint, $Port, $sbsstreamfunc, $sbsmessagefunc, $outDir)
         & $sbsstreamfunc $Endpoint $Port | % {
             # Annoying to do within the loop, as its _expensive_, however we want automatic date roll over, so where else can we put it?
