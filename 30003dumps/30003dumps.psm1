@@ -62,9 +62,11 @@ function ConvertFrom-SbsMessage {
                 FlightId         = ConvertTo-Int $fields[5]
                 # marry into datatime objects
                 GeneratedDate    = [DateOnly]$fields[6]
-                GeneratedTime    = [TimeOnly]$fields[7]
+                # Seonds matter, casting to a string is _fine_ here, as users will be pulling this from a CSV for interactive use
+                # If they do raw dog, getting an object back is easy. I can deal with this better if the time ever comes.
+                GeneratedTime    = ([TimeOnly]$fields[7]).ToLongTimeString()
                 LoggedDate       = [DateOnly]$fields[8]
-                LoggedTime       = [TimeOnly]$fields[9]
+                LoggedTime       = ([TimeOnly]$fields[9]).ToLongTimeString()
                 # For STA, the callsign field is used for status, values can be:
                 # PL (Position Lost), SL (Signal Lost), RM (Remove), AD (Delete) and OK (used to reset time-outs if aircraft returns into cover).
                 CallSign         = $fields[10]
