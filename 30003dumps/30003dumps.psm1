@@ -1,3 +1,9 @@
+# Yep, this does create a directory under your home folder on import, soz.
+$script:OutputDirectory = join-path $env:HOME "30003dumpsoutput"
+if (!(test-path $Script:OutputDirectory)) {
+    new-item -ItemType Directory -Path $Script:OutputDirectory
+}
+
 enum SBSMessageType{
     SEL
     ID
@@ -104,6 +110,27 @@ function ConvertFrom-SbsMessage {
 #     $script:StreamReader.ReadLine() | ConvertFrom-SbsMessage
 # }
 
+function Read-SbsStream {
+    [CmdletBinding()]
+    param(
+        [string]$Endpoint,
+        [int]$Port = 30003
+    )
+    $client = [System.Net.Sockets.TcpClient]::new()
+    $reader = $null
+    try {
+        $client.Connect($Endpoint, $Port)
+        $reader = [System.IO.StreamReader]::new($client.GetStream(), [System.Text.Encoding]::ASCII)
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $line
+        }
+    }
+    finally {
+        if ($reader) { $reader.Dispose() }
+        $client.Dispose()
+    }
+}
+
 function Start-SbsStream {
     [CmdletBinding()]
     param(
@@ -112,22 +139,29 @@ function Start-SbsStream {
         [int]$Port = 30003
     )
 
-    Start-ThreadJob -ArgumentList $Endpoint, $Port -ScriptBlock {
-        param($Endpoint, $Port)
-        $client = [System.Net.Sockets.TcpClient]::new()
-        $reader = $null
-        try {
-            $client.Connect($Endpoint, $Port)
-            $reader = [System.IO.StreamReader]::new($client.GetStream(), [System.Text.Encoding]::ASCII)
-            while ($null -ne ($line = $reader.ReadLine())) {
-                $line
-            }
-        }
-        finally {
-            if ($reader) { $reader.Dispose() }
-            $client.Dispose()
+    Start-ThreadJob -ArgumentList $Endpoint, $Port, ${function:Read-SbsStream} -ScriptBlock {
+        param($Endpoint, $Port, $sbsfunc)
+        & $sbsfunc $Endpoint $Port
+    }
+}
+
+function start-sbsStreamCollection {
+    # If I have to have _another_ param block with endpoint and port in I'll make a connection object/_session_ to pass around
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Endpoint,
+        [int]$Port = 30003
+    )
+    Start-ThreadJob -ArgumentList $Endpoint, $Port, ${function:Read-SbsStream}, ${function:ConvertFrom-SbsMessage}, $script:OutputDirectory -ScriptBlock {
+        param($Endpoint, $Port, $sbsstreamfunc, $sbsmessagefunc, $outDir)
+        & $sbsstreamfunc $Endpoint $Port | % {
+            # Annoying to do within the loop, as its _expensive_, however we want automatic date roll over, so where else can we put it?
+            & $sbsmessagefunc $_ | export-csv -Path (Join-Path $outDir "$((Get-Date).ToShortDateString().Replace("/",".")).csv") -Append
         }
     }
+
+
 }
 
 function Receive-SbsStream {
