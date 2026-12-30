@@ -224,6 +224,7 @@ function Get-FlightSummary {
                 CallSign           = $null
                 FastestGroundSpeed = $null
                 HighestAltitude    = $null
+                LowestAltitude     = $null
             }
         }
         $flight = $flights[$hexIdent]
@@ -233,6 +234,9 @@ function Get-FlightSummary {
         $dateParsed = [DateOnly]::TryParse($CsvRow.GeneratedDate, [ref]$date)
         $timeParsed = [TimeOnly]::TryParse($CsvRow.GeneratedTime, [ref]$time)
         
+        # A lot of the below value assignment and checking could likely be nicer, it'll do for now but
+        # I should revist when my brain is being a brain.
+
         # Grouping both date and time together as that is normal. SBS messages have date and time in seperate fields
         if ($dateParsed -and $timeParsed) {
             $seenAt = $date.ToDateTime($time)
@@ -255,8 +259,16 @@ function Get-FlightSummary {
             $flight.FastestGroundSpeed = $groundSpeed
         }
         $altitude = ConvertTo-Int $CsvRow.Altitude
-        if ($null -ne $altitude -and ($null -eq $flight.HighestAltitude -or $altitude -gt $flight.HighestAltitude)) {
-            $flight.HighestAltitude = $altitude
+        # I'm seeing SURVEILLANCE_ID messages with an onground value of 0 as well as a altitude of 0. Now, I'm not seeing
+        # loads of crashed planes around me, so I'm going to assume this message type is reusing this property. I am 
+        # struggling to see any info confirming this online though. For now I'll check if on ground is !0 too.
+        if ($null -ne $altitude -and !($altitude -eq 0 -and $csvRow.OnGround -eq 0)) {
+            if ($null -eq $flight.HighestAltitude -or $altitude -gt $flight.HighestAltitude) {
+                $flight.HighestAltitude = $altitude
+            }
+            if ($null -eq $flight.LowestAltitude -or $altitude -lt $flight.LowestAltitude) {
+                $flight.LowestAltitude = $altitude
+            }
         }
     }
 
