@@ -187,3 +187,80 @@ function Stop-SbsStream {
     Stop-Job -Job $Job
     Remove-Job -Job $Job
 }
+
+<#
+.EXAMPLE
+Import-Csv -Path /home/SOMEUSER/30003dumpsoutput/29.12.2026.csv | get-FlightSummary | Sort-Object -Property fastestgroundspeed | Format-Table -AutoSize
+#>
+function Get-FlightSummary {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)]
+        [psobject]$CsvRow
+    )
+
+    begin {
+        # I thought about doing this all in an end block and using $output, but I think I'd still
+        # need to append to $Variable in that instance as I'm updating values like lastseen as I
+        # process each row. Maybe my brain is still asleep.
+        # I'll _unroll_ the hashtable in the return data as its unnessecary, keeping it as a hashtable
+        # internally so it isn't dog slow to do look ups (maybe).
+        $flights = @{}
+    }
+
+    process {
+        $hexIdent = $CsvRow.HexIdent
+        # Should never be, but covering our butts
+        if (!$hexIdent) {
+            return
+        }
+
+        if (-not $flights.ContainsKey($hexIdent)) {
+            $flights[$hexIdent] = [pscustomobject]@{
+                HexIdent           = $hexIdent
+                # Easier assignments later
+                FirstSeen          = $null
+                LastSeen           = $null
+                CallSign           = $null
+                FastestGroundSpeed = $null
+                HighestAltitude    = $null
+            }
+        }
+        $flight = $flights[$hexIdent]
+
+        $date = [DateOnly]::MinValue
+        $time = [TimeOnly]::MinValue
+        $dateParsed = [DateOnly]::TryParse($CsvRow.GeneratedDate, [ref]$date)
+        $timeParsed = [TimeOnly]::TryParse($CsvRow.GeneratedTime, [ref]$time)
+        
+        # Grouping both date and time together as that is normal. SBS messages have date and time in seperate fields
+        if ($dateParsed -and $timeParsed) {
+            $seenAt = $date.ToDateTime($time)
+            if ($null -eq $flight.FirstSeen -or $seenAt -lt $flight.FirstSeen) {
+                $flight.FirstSeen = $seenAt
+            }
+            if ($null -eq $flight.LastSeen -or $seenAt -gt $flight.LastSeen) {
+                $flight.LastSeen = $seenAt
+            }
+        }
+
+        # Avoid $null callsigns from blatting over the top of an existing entry
+        # STA message type reuses the callsign property, look at ConvertFrom-SbsMessage for more info
+        if ($CsvRow.MessageType -ne [SBSMessageType]::STA -and $CsvRow.CallSign -and !($flight.CallSign)) {
+            $flight.CallSign = $CsvRow.CallSign
+        }
+
+        $groundSpeed = ConvertTo-Double $CsvRow.GroundSpeed
+        if ($null -ne $groundSpeed -and ($null -eq $flight.FastestGroundSpeed -or $groundSpeed -gt $flight.FastestGroundSpeed)) {
+            $flight.FastestGroundSpeed = $groundSpeed
+        }
+        $altitude = ConvertTo-Int $CsvRow.Altitude
+        if ($null -ne $altitude -and ($null -eq $flight.HighestAltitude -or $altitude -gt $flight.HighestAltitude)) {
+            $flight.HighestAltitude = $altitude
+        }
+    }
+
+    end {
+        $flights.Values
+    }
+}
