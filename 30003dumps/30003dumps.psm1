@@ -176,7 +176,7 @@ function start-sbsStreamCollection {
         param($Endpoint, $Port, $sbsstreamfunc, $sbsmessagefunc, $sbsfilenamefunc ,$outDir)
         & $sbsstreamfunc $Endpoint $Port | % {
             # Annoying to do within the loop, as its _expensive_, however we want automatic date roll over, so where else can we put it?
-            & $sbsmessagefunc $_ | export-csv -Path (Join-Path $outDir "$(& $sbsmessagefunc -Date (get-date)).csv") -Append
+            & $sbsmessagefunc $_ | export-csv -Path (Join-Path $outDir "$(& $sbsfilenamefunc -Date (get-date)).csv") -Append
         }
     }
 
