@@ -12,5 +12,5 @@ $outdir = join-path $outDir "summaries"
 if (!(test-path $outdir)) {
     new-item -Path $outdir -ItemType Directory
 }
-$yesterday = (get-date).AddDays(-1).ToShortDateString().Replace("/",".")
+$yesterday = (get-date).AddDays(-1) | ConvertTo-DateFileName
 import-csv -Path (join-path $CsvDir "$yesterday.csv") | get-FlightSummary | Export-Clixml -Path (Join-Path $outdir "$yesterday.clixml") -Force

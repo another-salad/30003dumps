@@ -21,6 +21,23 @@ enum TransmissionType {
     ALL_CALL_REPLY        = 8
 }
 
+<#
+.DESCRIPTION
+Returns the naming convention of the dated files we generate
+.EXAMPLE
+(get-date).addDays(-1) | ConvertTo-DateFileName
+#>
+function ConvertTo-DateFileName {
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)][DateTime]$date
+    )
+    process {
+        # I know this seems a little stupid but I keep on needing this logic in other places, best to have it
+        # somewhere once, right?
+        $date.ToShortDateString().Replace("/",".")
+    }
+
+}
 
 function ConvertTo-Int {
     [CmdletBinding()]
@@ -159,7 +176,7 @@ function start-sbsStreamCollection {
         param($Endpoint, $Port, $sbsstreamfunc, $sbsmessagefunc, $outDir)
         & $sbsstreamfunc $Endpoint $Port | % {
             # Annoying to do within the loop, as its _expensive_, however we want automatic date roll over, so where else can we put it?
-            & $sbsmessagefunc $_ | export-csv -Path (Join-Path $outDir "$((Get-Date).ToShortDateString().Replace("/",".")).csv") -Append
+            & $sbsmessagefunc $_ | export-csv -Path (Join-Path $outDir "$(get-date | ConvertTo-DateFileName).csv") -Append
         }
     }
 
