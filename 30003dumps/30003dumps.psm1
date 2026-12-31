@@ -172,7 +172,7 @@ function start-sbsStreamCollection {
     if (!(test-path $OutDir)) {
         new-item -ItemType Directory -Path $OutDir
     }
-    Start-ThreadJob -ArgumentList $Endpoint, $Port, ${function:Read-SbsStream}, ${function:ConvertFrom-SbsMessage}, ${function:ConvertTo-DateFileName} $OutDir -ScriptBlock {
+    Start-ThreadJob -ArgumentList $Endpoint, $Port, ${function:Read-SbsStream}, ${function:ConvertFrom-SbsMessage}, ${function:ConvertTo-DateFileName}, $OutDir -ScriptBlock {
         param($Endpoint, $Port, $sbsstreamfunc, $sbsmessagefunc, $sbsfilenamefunc ,$outDir)
         & $sbsstreamfunc $Endpoint $Port | % {
             # Annoying to do within the loop, as its _expensive_, however we want automatic date roll over, so where else can we put it?
